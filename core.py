@@ -45,7 +45,8 @@ GOVERNORATES = {
 
 KEYWORDS = (
     "الرقم القومي", "رقم قومي", "رقمه القومي", "رقمها القومي",
-    "بطاقة الرقم", "بطاقه الرقم", "national id", "national number",
+    "بطاقة الرقم", "بطاقه الرقم", "national id", "nationalid",
+    "national number", "الرقمالقومي",
 )
 
 _DIGIT_MAP = {}
@@ -191,8 +192,24 @@ def find_ids_in_text(text: str) -> list[IdVerdict]:
             consider(digits, bonus, why)
             consider(digits[::-1], bonus - 6, "مقروء بالعكس (اتجاه عربي)")
         elif len(digits) > 14:
+            # Longer digit strings are usually two student codes / numbers
+            # glued together by OCR or table layout. A 14-digit window inside
+            # them is only trusted as confirmed when the check digit matches
+            # AND an ID keyword is nearby; otherwise it stays "probable".
             for i in range(len(digits) - 13):
-                consider(digits[i:i + 14], bonus, why)
+                window = digits[i:i + 14]
+                v = validate_id(window)
+                if v is None:
+                    continue
+                if checksum_ok(window) and has_keyword:
+                    consider(window, bonus, why)
+                else:
+                    v.status = "probable"
+                    v.score = min(v.score, 75)
+                    v.reasons.append("جزء من سلسلة أرقام أطول (احتمال أكواد ملزقة)")
+                    old_v = found.get(window)
+                    if old_v is None or v.score > old_v.score:
+                        found[window] = v
         else:  # 13 digits: one digit probably dropped by OCR
             if digits[0] in "23":
                 probe = digits + "0"
@@ -323,10 +340,10 @@ def scan_pdf(path: Path, ocr: OcrEngine, deep: bool = False,
             if result.status == "confirmed":
                 break
             has_images = bool(page.get_images(full=True))
-            little_text = len(text.strip()) < 40
-            if deep or has_images or little_text:
+            little_text = len(text.strip()) < 60
+            if deep or little_text:
                 # Render the page (camera-scanned PDFs) and OCR it.
-                pix = page.get_pixmap(dpi=220)
+                pix = page.get_pixmap(dpi=170)
                 from PIL import Image
                 img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
                 ocr_text = ocr.read_image(img)
