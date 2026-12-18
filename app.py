@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import QTimer, Qt, QThread, Signal
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from core import APP_NAME_AR, VERSION, Organiser, ScanConfig, undo_last
+import updater
 
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 ASSETS = BASE / "assets"
@@ -88,7 +89,30 @@ class MainWindow(QMainWindow):
             self.setWindowIcon(QIcon(str(icon)))
         self.worker: ScanWorker | None = None
         self._build()
+        QTimer.singleShot(1500, self._check_update)
         self.setStyleSheet(STYLE)
+
+    def _check_update(self):
+        import threading
+        def work():
+            info = updater.fetch_latest()
+            if info and updater.is_newer(info.get("version", ""), VERSION):
+                QTimer.singleShot(0, lambda: self._offer_update(info))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _offer_update(self, info):
+        answer = QMessageBox.question(
+            self, APP_NAME_AR,
+            f"فيه تحديث صغير جاهز (نسخة {info['version']}، حجمه حوالي "
+            f"{info.get('size_kb', '?')} كيلوبايت بس، مش البرنامج كله).\n"
+            "ننزّله ونعيد تشغيل البرنامج؟")
+        if answer == QMessageBox.Yes:
+            try:
+                updater.download_and_install(info)
+            except Exception as exc:
+                QMessageBox.warning(self, APP_NAME_AR, f"التحديث فشل: {exc}")
+                return
+            updater.restart()
 
     # ------------------------------------------------------------- layout
     def _stat_card(self, number: str, label: str, color: str):

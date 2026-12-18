@@ -14,7 +14,7 @@ for pkg in ("rapidocr", "onnxruntime", "fitz", "pymupdf"):
         pass
 
 a = Analysis(
-    ["app.py"],
+    ["launcher.py"],
     pathex=[],
     binaries=binaries,
     datas=datas,
