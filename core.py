@@ -498,9 +498,14 @@ class Organiser:
                 if seen and self.cfg.mode != "report_only":
                     self.counts["skipped"] += 1
                     continue
-                result = scan_file(path, self.ocr, deep=self.cfg.deep,
-                                   should_stop=lambda: self.stop_requested)
-                self._place(result, manifest)
+                try:
+                    result = scan_file(path, self.ocr, deep=self.cfg.deep,
+                                       should_stop=lambda: self.stop_requested)
+                    self._place(result, manifest)
+                except Exception as exc:  # one bad file never kills the scan
+                    result = FileResult(path=path, status="error",
+                                        error=f"{type(exc).__name__}: {exc}")
+                    self.log(f"⚠️ تخطيت ملف بسبب خطأ: {path.name} ({exc})")
                 self.counts[result.status] = self.counts.get(result.status, 0) + 1
                 best = result.best
                 writer.writerow([
